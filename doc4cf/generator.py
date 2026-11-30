@@ -76,6 +76,17 @@ def header(path: Path) -> dict[str, Any]:
                 encoding="UTF-8 with BOM" if raw.startswith(b"\xef\xbb\xbf") else "UTF-8")
 
 
+def corpus_files(src: Path) -> dict[str, dict[str, Any]]:
+    """Discover regular ``.tf`` files without following symlinks."""
+    files = {}
+    for path in sorted(src.glob("*.tf")):
+        if path.is_symlink() or not path.is_file():
+            logger.warning("Skipping non-regular corpus feature %s", path.name)
+            continue
+        files[path.stem] = header(path)
+    return files
+
+
 class _NoRedirect(HTTPRedirectHandler):
     """Refuse redirects: urllib would forward API-key headers to the new host."""
 
@@ -916,7 +927,7 @@ def export_inventory(
     """
     src = corpus_path.resolve()
     output_path = output_path.resolve()
-    files = {p.stem: header(p) for p in sorted(src.glob("*.tf"))}
+    files = corpus_files(src)
     if not {"otype", "oslots"} <= files.keys():
         raise ValueError("Expected a corpus directory containing otype.tf and oslots.tf")
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -929,19 +940,16 @@ def export_inventory(
 
 
 def load_corpus(src: Path, files: dict[str, Any], out: Path) -> Any:
-    """Load corpus features, supplying a temporary text config when absent.
-
-    The compatibility config is placed in a temporary search location so it
-    can support Text-Fabric computed characters without modifying source data.
-    """
+    """Load only source ``.tf`` files, never a cache shipped with the corpus."""
     features = [n for n, f in files.items() if f["kind"] != "config"]
-    if "otext" in files:
-        return Fabric(locations=str(src)).load(features)
-    # Context-Fabric 0.5.8 requires an otext header for computed characters.
-    # Supply it in a separate location without adding a feature to the corpus.
     with TemporaryDirectory(dir=out) as temp:
-        (Path(temp) / "otext.tf").write_text("@config\n\n", encoding="utf-8")
-        return Fabric(locations=[temp, str(src)]).load(features)
+        stage = Path(temp)
+        for name in files:
+            shutil.copyfile(src / f"{name}.tf", stage / f"{name}.tf")
+        # Context-Fabric 0.5.8 requires an otext header for computed characters.
+        if "otext" not in files:
+            (stage / "otext.tf").write_text("@config\n\n", encoding="utf-8")
+        return Fabric(locations=str(stage)).load(features)
 
 
 def _validate_options(args: argparse.Namespace, files: dict[str, Any]) -> set[str]:
@@ -1307,7 +1315,7 @@ def generate(args: argparse.Namespace) -> None:
     """
     src, out = args.corpus.resolve(), args.output.resolve()
     check_project_home(getattr(args, "project_home", None))
-    files = {p.stem: header(p) for p in sorted(src.glob("*.tf"))}
+    files = corpus_files(src)
     if not {"otype", "oslots"} <= files.keys():
         raise ValueError("Expected a corpus directory containing otype.tf and oslots.tf")
     context_file = getattr(args, "dataset_context", None)
