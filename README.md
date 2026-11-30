@@ -3,7 +3,9 @@
 [![Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip) [![Python](https://img.shields.io/badge/Python-3.x-blue?logo=python)](https://www.python.org/) ![Jupyter](https://img.shields.io/badge/Jupyter-F37626?logo=jupyter&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 
-Doc4CF generates an offline, interactive HTML reference for a single Context-Fabric corpus version. After cloning this repository, open an example locally in a browser: [Nestle 1904 Greek New Testament](examples/N1904/index.html), [ETCBC Dead Sea Scrolls](examples/DSS/index.html), or [Old Babylonian letters](examples/OldBabylonian/index.html).
+Doc4CF turns a Text-Fabric or Context-Fabric corpus into a browsable reference website. For each feature it shows what it applies to, its common values and how it connects to other features. It can works with or without AI; model-written descriptions are optional. The tool requires Python 3.13+.
+
+To see the example output in your browser: [Nestle 1904 Greek New Testament](https://tonyjurg.github.io/Doc4CF/examples/N1904/index.html), [ETCBC Dead Sea Scrolls](https://tonyjurg.github.io/Doc4CF/examples/DSS/index.html), or [Old Babylonian letters](https://tonyjurg.github.io/Doc4CF/examples/OldBabylonian/index.html).
 
 ## Build
 
