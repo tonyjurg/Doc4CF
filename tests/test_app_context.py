@@ -4,6 +4,7 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import yaml
 
@@ -20,6 +21,40 @@ def make_corpus(tmp: str) -> tuple[Path, Path]:
 
 
 class AppContextHardening(unittest.TestCase):
+    def test_auto_discovered_app_symlink_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "repo" / "tf" / "1.0"
+            corpus.mkdir(parents=True)
+            outside = Path(tmp) / "outside"
+            (outside / ".config").mkdir(parents=True)
+            (outside / "config.yaml").write_text("title: OUTSIDE_CONFIG\n", encoding="utf-8")
+            (outside / ".config" / "private.yaml").write_text("note: OUTSIDE_PRIVATE\n", encoding="utf-8")
+            (outside / "app.py").write_text('"""OUTSIDE_PYTHON"""\n', encoding="utf-8")
+            try:
+                os.symlink(outside, corpus.parent.parent / "app", target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks unavailable")
+
+            self.assertIsNone(app_context.extract_app_context(corpus))
+
+    def test_auto_discovered_app_symlink_guard(self):
+        with TemporaryDirectory() as tmp:
+            corpus, app = make_corpus(tmp)
+            with patch.object(Path, "is_symlink", autospec=True,
+                              side_effect=lambda path: path == app):
+                self.assertIsNone(app_context.extract_app_context(corpus))
+
+    def test_regular_app_still_reads_yaml_and_python_as_data(self):
+        with TemporaryDirectory() as tmp:
+            corpus, app = make_corpus(tmp)
+            (app / "app.py").write_text(
+                '"""APP_PYTHON_SUMMARY"""\nraise RuntimeError("must not execute")\n', encoding="utf-8")
+
+            result = app_context.extract_app_context(corpus)
+
+            self.assertEqual(result["configuration"]["provider"], "demo")
+            self.assertEqual(result["python_behavior"][0]["module_docstring"], "APP_PYTHON_SUMMARY")
+
     def test_symlinks_are_not_followed(self):
         with TemporaryDirectory() as tmp:
             corpus, app = make_corpus(tmp)

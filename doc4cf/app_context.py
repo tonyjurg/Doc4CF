@@ -536,6 +536,8 @@ def extract_app_context(
     """
     corpus = Path(corpus).resolve()
     app = Path(app_dir).resolve() if app_dir else corpus.parent.parent / "app"
+    if app_dir is None and app.is_symlink():
+        return None
     if app_dir is not None and not app.is_dir():
         raise FileNotFoundError(f"Text-Fabric app directory does not exist: {app}")
     if not app.is_dir():
