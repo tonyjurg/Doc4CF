@@ -33,7 +33,7 @@ OpenRouter is the default provider. OpenAI, Anthropic, Gemini, and Groq are also
 
 Successful analysis and description responses are cached using their relevant corpus evidence, context, prompt version, provider, and model configuration. Reruns reuse unchanged results and keep completed work after an interrupted build. Uncached context analysis and feature descriptions with the configured free Nemotron model start with larger completion allowances to reduce avoidable truncation retries while preserving existing cache entries. Truncated completions are retried with a larger output allowance. Structurally valid JSON that fails local evidence validation can receive up to two minimal correction requests before the build reports the failure.
 
-The `context_manifest.json` and `context_review.json` outputs make the inputs and review status visible. Context artifact provenance records provider, requested and responding model IDs when available, and prompt version. Model attribution on generated pages can show a model beside each description, summarize models on the overview, or be omitted.
+The `context_manifest.json` and `context_review.json` outputs make the inputs and review status visible. Context artifact provenance records provider, requested and responding model IDs when available, and prompt version. Generated pages keep provider and model attribution beside each inference. The `--model-attribution` option remains for command-line compatibility; its values no longer move or omit attribution.
 
 ## Current examples
 
