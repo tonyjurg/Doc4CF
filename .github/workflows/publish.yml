@@ -26,6 +26,10 @@ jobs:
           if os.environ["RELEASE_TAG"] != f"v{version}":
               raise SystemExit(f"Release tag must match v{version}")
           PY
+      - name: Test full suite from checkout
+        run: |
+          python -m pip install '.[dev]'
+          python -m unittest discover -s tests -p 'test_*.py'
       - name: Build wheel and source distribution
         run: |
           python -m pip install build twine
@@ -33,11 +37,24 @@ jobs:
           python -m twine check --strict dist/*
       - name: Test the installed wheel outside the checkout
         run: |
-          python -m pip install dist/*.whl
-          cp tests/test_*.py "$RUNNER_TEMP/"
-          cd "$RUNNER_TEMP"
-          doc4cf --help
-          python -m unittest discover -p 'test_*.py'
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          "$RUNNER_TEMP/wheel-venv/bin/python" -m pip install dist/*.whl
+          mkdir -p "$RUNNER_TEMP/doc4cf-wheel-smoke"
+          cd "$RUNNER_TEMP/doc4cf-wheel-smoke"
+          "$RUNNER_TEMP/wheel-venv/bin/doc4cf" --help
+          "$RUNNER_TEMP/wheel-venv/bin/python" - <<'PY'
+          from pathlib import Path
+          corpus = Path("fixture")
+          corpus.mkdir()
+          (corpus / "otype.tf").write_text(
+              "@node\n@valueType=str\n\n1-2\tword\n3\tline\n", encoding="utf-8")
+          (corpus / "oslots.tf").write_text("@edge\n\n3\t1-2\n", encoding="utf-8")
+          (corpus / "text.tf").write_text(
+              "@node\n@valueType=str\n\n1\ta\n2\tb\n", encoding="utf-8")
+          PY
+          "$RUNNER_TEMP/wheel-venv/bin/doc4cf" fixture site
+          test -f site/index.html
+          test -f site/features/text.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distributions
