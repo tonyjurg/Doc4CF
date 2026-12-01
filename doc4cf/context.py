@@ -3,6 +3,7 @@ import hashlib
 from html import escape
 import json
 import logging
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ from urllib.error import HTTPError
 
 from .generator import (
     UNSAFE_TEXT,
-    ai_indicator, application_source_files, audit_section, export_inventory, feature_description_prompt, request_with_completion_retry, write_atomic,
+    ai_indicator, application_source_files, audit_section, export_inventory, feature_description_prompt, provider_content, request_with_completion_retry, write_atomic,
     feature as feature_link,
 )
 from .providers import PROVIDERS, build_provider_request
@@ -89,24 +90,17 @@ def _atomic_json(path, value, mode=0o644):
 
 def _object_response(provider, reply):
     label = PROVIDERS[provider][0]
-    if provider == "anthropic":
-        if reply.get("stop_reason") in ("max_tokens", "refusal"):
-            raise ValueError(f"{label} returned an incomplete context analysis ({reply['stop_reason']})")
-        content = "\n".join(block["text"] for block in reply["content"] if block["type"] == "text")
-    else:
-        choice = reply["choices"][0]
-        if choice.get("finish_reason") in ("length", "content_filter"):
-            raise ValueError(f"{label} returned an incomplete context analysis")
-        content = choice["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError(f"{label} returned an empty context analysis")
+    content, actual_model = provider_content(provider, reply, "context analysis")
+    fenced = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", content.strip(), re.IGNORECASE | re.DOTALL)
+    if fenced:
+        content = fenced.group(1)
     try:
         result = json.loads(content)
     except json.JSONDecodeError as error:
         raise ValueError(f"{label} returned invalid JSON for context analysis: {error}") from error
     if not isinstance(result, dict):
         raise TypeError(f"{label} context analysis must be a JSON object")
-    return result, reply.get("model") or None
+    return result, actual_model
 
 
 def _analysis_record(system, user_data, provider, model, cache, stage, validator):

@@ -1,10 +1,12 @@
 """Build an offline corpus reference from Context-Fabric."""
 import argparse
+import copy
 from collections.abc import Callable, Sequence
 from collections import Counter
 from hashlib import sha256
 from html import escape
 import json
+from http.client import HTTPException
 import logging
 import re
 import time
@@ -16,7 +18,7 @@ from numbers import Integral
 from pathlib import Path
 from statistics import median
 import shutil
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory, mkdtemp
 from typing import Any, cast
 import unicodedata
 from urllib.parse import quote, urlsplit
@@ -106,7 +108,7 @@ def urlopen(req: Request, timeout: float | None = None) -> Any:
     return _OPENER.open(req, timeout=timeout)
 
 
-RETRYABLE_STATUS = (408, 500, 502, 503, 504)
+RETRYABLE_STATUS = (408, 500, 502, 503, 504, 529)
 FEATURE_SYSTEM = load_prompt("feature-description.txt")
 STRUCTURAL_FEATURES = ("otype", "otext", "oslots")
 _FEATURE_KIND_GUIDANCE = {
@@ -221,7 +223,7 @@ def request_with_retry(
 ) -> dict[str, Any]:
     """Return a decoded JSON response, retrying rate limits and transient failures.
 
-    HTTP 429, 408 and 5xx responses and network errors are retried. The delay
+    HTTP 429, 408, 529 and transient network/response errors are retried. The delay
     follows ``Retry-After`` when present, otherwise bounded exponential backoff;
     either way it never exceeds ``max_delay``. OpenRouter free-tier daily quota
     exhaustion is raised immediately because retrying cannot succeed before the
@@ -249,7 +251,8 @@ def request_with_retry(
                 raise
             delay = _retry_delay(error.headers.get("Retry-After"), attempt, base_delay, max_delay)
             reason = f"HTTP {error.code}"
-        except (URLError, TimeoutError) as error:
+        except (URLError, TimeoutError, ConnectionError, HTTPException,
+                json.JSONDecodeError) as error:
             if attempt == max_retries:
                 raise
             delay = _retry_delay(None, attempt, base_delay, max_delay)
@@ -287,10 +290,11 @@ def request_with_completion_retry(
                 method=req.get_method(),
             )
         reply = request_with_retry(req, timeout=timeout)
-        choice = reply.get("choices", [{}])[0] if reply.get("choices") else {}
+        choices = reply.get("choices") if isinstance(reply, dict) else None
+        choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
         truncated = (
             choice.get("finish_reason") == "length"
-            or reply.get("stop_reason") == "max_tokens"
+            or (isinstance(reply, dict) and reply.get("stop_reason") == "max_tokens")
         )
         if not truncated or attempt == max_token_retries:
             return reply
@@ -298,6 +302,38 @@ def request_with_completion_retry(
         logger.info("Completion was truncated at the output-token limit; retrying with max_tokens=%s.",
                     f"{token_budget:,}")
     raise RuntimeError("Completion retry loop ended unexpectedly")
+
+
+def provider_content(provider: str, reply: Any, purpose: str) -> tuple[str, str | None]:
+    """Extract a text reply only after checking the provider's response shape."""
+    label = PROVIDERS[provider][0]
+    if not isinstance(reply, dict):
+        raise ValueError(f"{label} returned an invalid {purpose} response")
+    if provider == "anthropic":
+        stop = reply.get("stop_reason")
+        if stop in ("max_tokens", "refusal"):
+            raise ValueError(f"{label} returned an incomplete {purpose} ({stop})")
+        blocks = reply.get("content")
+        if not isinstance(blocks, list):
+            raise ValueError(f"{label} returned an invalid {purpose} response")
+        content = "\n".join(block["text"] for block in blocks
+                            if isinstance(block, dict) and block.get("type") == "text"
+                            and isinstance(block.get("text"), str))
+    else:
+        choices = reply.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError(f"{label} returned an invalid {purpose} response")
+        choice = choices[0]
+        if choice.get("finish_reason") in ("length", "content_filter"):
+            raise ValueError(f"{label} returned an incomplete {purpose}")
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise ValueError(f"{label} returned an invalid {purpose} response")
+        content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError(f"{label} returned an empty {purpose}")
+    model = reply.get("model")
+    return content, model if isinstance(model, str) else None
 
 def e(value: object) -> str:
     """Escape a value for safe insertion into an HTML text or attribute."""
@@ -534,7 +570,6 @@ def description_record(
     The cache key includes the serialized provider request. New responses are
     rejected when the provider reports truncation, refusal, or empty content.
     """
-    label = PROVIDERS[provider][0]
     messages = [
         {"role": "system", "content": feature_description_prompt(
             evidence.get("name", ""), kind=evidence.get("kind"))},
@@ -567,18 +602,8 @@ def description_record(
         return {"text": clean_model_text(legacy.read_text(encoding="utf-8")), "model": None}
     req = build_provider_request(provider, payload, "--model")
     reply = request_with_completion_retry(req)
-    if provider == "anthropic":
-        if reply.get("stop_reason") in ("max_tokens", "refusal"):
-            raise ValueError(f"Claude returned an incomplete description ({reply['stop_reason']})")
-        content = "\n".join(block["text"] for block in reply["content"] if block["type"] == "text")
-    else:
-        if reply["choices"][0].get("finish_reason") in ("length", "content_filter"):
-            raise ValueError(f"{label} returned an incomplete description")
-        content = reply["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError(f"{label} returned an empty description")
+    content, reply_model = provider_content(provider, reply, "description")
     text = clean_model_text(content)
-    reply_model = reply.get("model")
     result = {"text": text, "model": UNSAFE_TEXT.sub("", str(reply_model))[:200] if reply_model else None}
     cache.mkdir(parents=True, exist_ok=True)
     # Replace the final cache entry only after serialization has completed.
@@ -1309,7 +1334,7 @@ def _feature_description_evidence(
     return evidence
 
 
-def generate(args: argparse.Namespace) -> None:
+def _generate_into(args: argparse.Namespace) -> None:
     """Build a corpus reference in HTML and optionally Markdown.
 
     ``args`` is an :class:`argparse.Namespace` with ``corpus`` and ``output``
@@ -1601,6 +1626,34 @@ def generate(args: argparse.Namespace) -> None:
     page("index.html",corpus, f'<p>{len(files)} feature files · {len(order)} node types · {api.F.otype.maxSlot:,} {e(api.F.otype.slotType)} slots</p><p>{e(outline)}</p>' + provenance_description + overview_description + '<div class="cards">' + "".join(link(url,title) for url,title in cards) + "</div>")
     if markdown_out is not None:
         write_markdown_index(markdown_out, corpus, markdown_rows)
+
+
+def generate(args: argparse.Namespace) -> None:
+    """Build in a sibling directory and replace the published site on success."""
+    out = args.output.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    root = Path(mkdtemp(prefix=".doc4cf-stage-", dir=out.parent))
+    stage, previous = root / "site", root / "previous"
+    try:
+        if out.exists() and not out.is_dir():
+            raise ValueError(f"Output path is not a directory: {out}")
+        if out.exists():
+            shutil.copytree(out, stage, symlinks=True)
+        staged_args = copy.copy(args)
+        staged_args.output = stage
+        _generate_into(staged_args)
+        if out.exists():
+            out.replace(previous)
+        try:
+            stage.replace(out)
+        except OSError:
+            if previous.exists():
+                previous.replace(out)
+            raise
+    finally:
+        # If restoration itself failed, keep the previous site at this path.
+        if not previous.exists() or out.exists():
+            shutil.rmtree(root)
 
 
 def main() -> None:
