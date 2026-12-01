@@ -27,7 +27,9 @@ doc4cf N1904/tf/1.0.0 site --markdown
 
 The export follows [Doc4TF](https://github.com/tonyjurg/Doc4TF)'s lightweight structure: a corpus index and a separate file for each feature. The index stays concise, using the short feature description, applicability, and two common observed values. Each feature page keeps the feature description and measured profile, and adds the inferred description with model attribution when the build generates one. The simple per-feature format is easy to review and adapt, and leaves room for additional calculated summaries and clearly labeled inferences. The Markdown output adds no model requests beyond those already needed by the selected site build.
 
-## Distribute and install privately
+## Install a release or build from source
+
+Published releases are distributed through PyPI, so install an available release with `python -m pip install doc4cf`. To build a wheel from this checkout instead, use:
 
 In an activated Python 3.13+ virtual environment, run:
 
@@ -36,7 +38,7 @@ python -m pip install build
 python -m build
 ```
 
-Share the wheel from `dist/` with recipients. They can run `python -m pip install path/to/doc4cf-0.1.0-py3-none-any.whl` and then `doc4cf --help`. Pip resolves Context-Fabric during installation. The wheel includes the JavaScript, CSS, and SVG logos; readers need only the generated site and a browser.
+Install the wheel from `dist/` with `python -m pip install path/to/doc4cf-0.1.0-py3-none-any.whl`, then run `doc4cf --help`. Pip resolves Context-Fabric during installation. The wheel includes the JavaScript, CSS, and SVG logos; readers need only the generated site and a browser. The release workflow publishes built distributions to PyPI when a GitHub release is published.
 
 ## Build the API reference
 
@@ -185,10 +187,4 @@ Doc4CF is authored and maintained by Tony Jurg, with OpenAI Codex credited as an
 
 The rebuild commands above write to separate output directories. To generate a site under `examples/<corpus>/`, add `--project-home ../../index.html` for a project link in each page’s footer. The header logo links to the corpus overview. Rebuilding over a checked-in example without `--model` replaces its enriched feature pages with offline output.
 
-Open [the project homepage](index.html) locally to browse the corpus library. When you are ready to publish:
-
-1. Make the repository public and select **Settings → Pages → Build and deployment → Source → GitHub Actions**.
-2. For the first deployment, open **Actions → Deploy documentation to GitHub Pages → Run workflow**, choose **main**, and run it.
-3. When the deploy job succeeds, follow its **github-pages** environment link. The expected project URL is `https://tonyjurg.github.io/Doc4CF/`. The homepage links to N1904, DSS, and Old Babylonian under `examples/`.
-
-Subsequent pushes to `main` that change the website, examples, or Pages workflow deploy automatically. While the repository is private, the workflow builds the same site artifact and skips deployment. It publishes the checked-in HTML and its assets without rebuilding the corpora or calling OpenRouter.
+Open [the project homepage](index.html) locally or visit the [published project website](https://tonyjurg.github.io/Doc4CF/) to browse the corpus library. The GitHub Pages workflow deploys changes to the website and examples from `main`; it publishes the checked-in HTML and assets without rebuilding the corpora or calling OpenRouter. You can also run the Pages workflow manually from GitHub Actions.
