@@ -329,7 +329,10 @@ def provider_content(provider: str, reply: Any, purpose: str) -> tuple[str, str 
         message = choice.get("message")
         if not isinstance(message, dict):
             raise ValueError(f"{label} returned an invalid {purpose} response")
-        content = message.get("content")
+        message_content = message.get("content")
+        if not isinstance(message_content, str):
+            raise ValueError(f"{label} returned an invalid {purpose} response")
+        content = message_content
     if not isinstance(content, str) or not content.strip():
         raise ValueError(f"{label} returned an empty {purpose}")
     model = reply.get("model")
