@@ -1631,20 +1631,69 @@ def _generate_into(args: argparse.Namespace) -> None:
         write_markdown_index(markdown_out, corpus, markdown_rows)
 
 
+_OUTPUT_MARKER = ".doc4cf-output.json"
+
+
+def _owned_output_files(out: Path) -> set[str]:
+    """Return files from a previous build, rejecting unknown output contents."""
+    if not out.exists():
+        return set()
+    if not out.is_dir():
+        raise ValueError(f"Output path is not a directory: {out}")
+    entries = list(out.rglob("*"))
+    if not entries:
+        return set()
+    if any(path.is_symlink() for path in entries):
+        raise ValueError(f"Output directory contains a symbolic link: {out}")
+    current = {path.relative_to(out).as_posix() for path in entries if path.is_file()}
+    marker = out / _OUTPUT_MARKER
+    if _OUTPUT_MARKER not in current:
+        raise ValueError(f"Output directory is not a Doc4CF build; choose an empty directory: {out}")
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"Invalid Doc4CF output marker: {marker}") from error
+    files = data.get("files") if isinstance(data, dict) and data.get("format") == 1 else None
+    if (not isinstance(files, list) or not all(isinstance(item, str) for item in files)
+            or _OUTPUT_MARKER in files
+            or len(files) != len(set(files)) or set(files) | {_OUTPUT_MARKER} != current):
+        raise ValueError(f"Output directory contains unrecognized files: {out}")
+    expected_dirs = {parent.as_posix() for name in files for parent in Path(name).parents
+                     if parent != Path(".")}
+    actual_dirs = {path.relative_to(out).as_posix() for path in entries if path.is_dir()}
+    if actual_dirs != expected_dirs:
+        raise ValueError(f"Output directory contains unrecognized directories: {out}")
+    return set(files)
+
+
 def generate(args: argparse.Namespace) -> None:
     """Build in a sibling directory and replace the published site on success."""
-    out = args.output.resolve()
+    requested = Path(args.output).absolute()
+    if requested.is_symlink():
+        raise ValueError(f"Output directory must not be a symbolic link: {requested}")
+    out = requested.resolve()
+    owned = _owned_output_files(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     root = Path(mkdtemp(prefix=".doc4cf-stage-", dir=out.parent))
     stage, previous = root / "site", root / "previous"
     try:
-        if out.exists() and not out.is_dir():
-            raise ValueError(f"Output path is not a directory: {out}")
         if out.exists():
             shutil.copytree(out, stage, symlinks=True)
+            manifest = (stage / "context_manifest.json").read_bytes() if (
+                getattr(args, "context_dir", None) and "context_manifest.json" in owned) else None
+            for name in owned | ({_OUTPUT_MARKER} if (stage / _OUTPUT_MARKER).exists() else set()):
+                (stage / name).unlink()
+            for directory in sorted((path for path in stage.rglob("*") if path.is_dir()),
+                                    key=lambda path: len(path.parts), reverse=True):
+                directory.rmdir()
+            if manifest is not None:
+                (stage / "context_manifest.json").write_bytes(manifest)
         staged_args = copy.copy(args)
         staged_args.output = stage
         _generate_into(staged_args)
+        generated = sorted(path.relative_to(stage).as_posix()
+                           for path in stage.rglob("*") if path.is_file())
+        write_atomic(stage / _OUTPUT_MARKER, json.dumps({"format": 1, "files": generated}) + "\n")
         if out.exists():
             out.replace(previous)
         try:
