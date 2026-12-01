@@ -106,7 +106,8 @@ def _object_response(provider, reply):
         raise ValueError(f"{label} returned invalid JSON for context analysis: {error}") from error
     if not isinstance(result, dict):
         raise TypeError(f"{label} context analysis must be a JSON object")
-    return result, reply.get("model") or None
+    responding_model = reply.get("model")
+    return result, UNSAFE_TEXT.sub("", str(responding_model))[:200] if responding_model else None
 
 
 def _analysis_record(system, user_data, provider, model, cache, stage, validator):
@@ -142,6 +143,8 @@ def _analysis_record(system, user_data, provider, model, cache, stage, validator
         cached = json.loads(cache_file.read_text(encoding="utf-8"))
         if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
             validator(cached["data"])
+            if cached.get("model"):
+                cached["model"] = UNSAFE_TEXT.sub("", str(cached["model"]))[:200]
             return cached
     if (provider == "openrouter" and model == "nvidia/nemotron-3.5-super-vl:free"
             and stage in ("dataset", "families", "feature-descriptions")):

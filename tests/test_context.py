@@ -347,6 +347,8 @@ class ContextProviderPaths(unittest.TestCase):
         for provider, reply, expected, model in cases:
             with self.subTest(provider=provider):
                 self.assertEqual(context._object_response(provider, reply), (expected, model))
+        self.assertEqual(context._object_response(
+            "openai", self.reply(DATASET, model="model\u202e\u2066-clean"))[1], "model-clean")
         invalid_json = self.reply(DATASET)
         invalid_json["choices"][0]["message"]["content"] = "{"
         empty = self.reply(DATASET)
@@ -378,6 +380,24 @@ class ContextProviderPaths(unittest.TestCase):
                     "dataset", context.validate_dataset_context,
                 )
             self.assertEqual(cached, result)
+
+    def test_analysis_record_cleans_model_name_on_cache_hit(self):
+        with TemporaryDirectory() as directory, patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+            with patch.object(context, "request_with_completion_retry",
+                              return_value=self.reply(DATASET, model="safe\u202e-name")):
+                result = context._analysis_record(
+                    "system", {"input": "evidence"}, "openai", "model", Path(directory),
+                    "dataset", context.validate_dataset_context)
+            self.assertEqual(result["model"], "safe-name")
+            cache_file = next((Path(directory) / "context").rglob("*.json"))
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            cached["model"] = "cached\u202e-name"
+            cache_file.write_text(json.dumps(cached), encoding="utf-8")
+            with patch.object(context, "request_with_completion_retry", side_effect=AssertionError("cache miss")):
+                result = context._analysis_record(
+                    "system", {"input": "evidence"}, "openai", "model", Path(directory),
+                    "dataset", context.validate_dataset_context)
+            self.assertEqual(result["model"], "cached-name")
 
     def test_analysis_record_corrects_invalid_but_parseable_response(self):
         invalid = deepcopy(DATASET)
