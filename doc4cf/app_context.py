@@ -376,6 +376,10 @@ def _local_doc_path(value: str, repo_root: Path, key_path: str, feature: str | N
         relative = Path("docs/features") / relative.with_suffix(".md")
     elif not relative.suffix and "docpage" in key_path.lower():
         relative = Path("docs") / relative.with_suffix(".md")
+    # Filesystem calls can fail on a config value that is prose, not a path.
+    # Check every component before is_symlink() or resolve() touches it.
+    if any(len(part.encode("utf-8")) > 255 for part in relative.parts):
+        return None
     if any(part.startswith(".") for part in relative.parts):
         return None
     if len(relative.parts) > 1 and relative.parts[0].lower() not in _DOC_DIRECTORIES:
