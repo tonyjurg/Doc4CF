@@ -1,7 +1,6 @@
-# Doc4CF
-
 [![Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip) [![Python](https://img.shields.io/badge/Python-3.x-blue?logo=python)](https://www.python.org/) ![Jupyter](https://img.shields.io/badge/Jupyter-F37626?logo=jupyter&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+# Doc4CF
 
 Doc4CF turns a Text-Fabric or Context-Fabric corpus into a browsable reference website. For each feature it shows what it applies to, its common values and how it connects to other features. It can works with or without AI; model-written descriptions are optional. The tool requires Python 3.13+.
 
