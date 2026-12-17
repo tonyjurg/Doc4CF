@@ -347,6 +347,9 @@ class ContextProviderPaths(unittest.TestCase):
         for provider, reply, expected, model in cases:
             with self.subTest(provider=provider):
                 self.assertEqual(context._object_response(provider, reply), (expected, model))
+        fenced = self.reply(DATASET)
+        fenced["choices"][0]["message"]["content"] = "```json\n" + json.dumps(DATASET) + "\n```"
+        self.assertEqual(context._object_response("openai", fenced), (DATASET, "provider-model"))
         invalid_json = self.reply(DATASET)
         invalid_json["choices"][0]["message"]["content"] = "{"
         empty = self.reply(DATASET)
@@ -356,6 +359,7 @@ class ContextProviderPaths(unittest.TestCase):
             ("empty response", "openai", empty, "empty context analysis"),
             ("non-object JSON", "openai", self.reply([1]), "JSON object", TypeError),
             ("incomplete Anthropic", "anthropic", {"content": [], "stop_reason": "max_tokens"}, "incomplete"),
+            ("error body", "openai", {"error": "overloaded"}, "invalid context analysis response"),
         ]
         for case in invalid:
             label, provider, reply, message = case[:4]
