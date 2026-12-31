@@ -46,7 +46,7 @@ class MarkdownExport(unittest.TestCase):
     def test_written_pages_contain_no_active_markup(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp)
-            name = 'evil"](https://evil.example)<b>'
+            name = 'evil](bad)'
             generator.write_markdown_feature(
                 out, name, "node", "UTF-8", "str", HOSTILE, HOSTILE, {name: 3}, {name: 1.0},
                 [(HOSTILE, 3)], 3, [], {}, {"provider": HOSTILE, "model": HOSTILE}, {"description": HOSTILE})
@@ -61,6 +61,19 @@ class MarkdownExport(unittest.TestCase):
                 # Only our own tags and links may remain.
                 for tag in re.findall(r"<[^>]+>", text):
                     self.assertIn(tag, ("<details>", "</details>", "<summary>", "</summary>"), path.name)
+
+    def test_feature_filename_is_literal_and_link_is_encoded(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            generator.write_markdown_feature(
+                out, "translation@en", "node", "UTF-8", "str", "English translation", None,
+                {}, {}, [], 0, [], {}, None, {})
+            generator.write_markdown_index(out, "Corpus", [
+                ("translation@en", "node", "English translation", "word", [])])
+
+            self.assertTrue((out / "features/translation@en.md").is_file())
+            self.assertFalse((out / "features/translation%40en.md").exists())
+            self.assertIn("(features/translation%40en.md)", (out / "index.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

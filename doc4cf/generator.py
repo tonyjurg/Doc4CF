@@ -429,7 +429,7 @@ def write_markdown_feature(
     inferred: dict[str, Any] | None, metadata: dict[str, str],
 ) -> None:
     """Write a compact, standalone Markdown page for one feature."""
-    path = output / "features" / f"{quote(name, safe='')}.md"
+    path = output / "features" / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"# {markdown_text(name)}.tf", "", "[← Corpus index](../index.md)", "",
              f"**{markdown_text(kind.title())} feature** · {markdown_text(encoding)} · {markdown_text(value_type)}",
@@ -1540,7 +1540,7 @@ def generate(args: argparse.Namespace) -> None:
                     'Only non-constant pairs with at least 10 present and 10 absent nodes per feature, '
                     'and |φ| ≥ 0.10, are shown. Identical presence patterns are grouped. '
                     'These are descriptive associations, not causal claims. '
-                    '<a href="../../../api/architecture.html#measured-feature-associations">Read the scoring method</a>.</p>'
+                    '<a href="https://tonyjurg.github.io/Doc4CF/api/architecture.html#measured-feature-associations">Read the scoring method</a>.</p>'
                     + "".join(sections) + "</details>"
                 )
         body += _feature_application_section(page_application, n, set(files))
