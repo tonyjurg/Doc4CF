@@ -11,6 +11,12 @@ from doc4cf.generator import describe, main
 
 
 class ProviderOptions(unittest.TestCase):
+    def test_malformed_success_response_has_clear_error(self):
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", OPENROUTER_API_KEY="test"):
+            with patch("doc4cf.generator.urlopen", return_value=io.BytesIO(b'{"error":"overloaded"}')):
+                with self.assertRaisesRegex(ValueError, "invalid description response"):
+                    describe({}, "openrouter/free", Path(tmp))
+
     def test_cli_reports_type_error_without_traceback(self):
         stderr = io.StringIO()
         with patch("sys.argv", ["doc4cf", "corpus", "output"]):

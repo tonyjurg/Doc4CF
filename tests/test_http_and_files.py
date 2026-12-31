@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+from http.client import IncompleteRead
 import stat
 import unittest
 from email.message import Message
@@ -53,6 +54,15 @@ class RequestRetry(unittest.TestCase):
         self.assertEqual(result, {"ok": True})
         self.assertEqual((send.call_count, sleeps), (2, [1.0]))
         self.assertIn("HTTP 503: retrying in 1.0 seconds", "\n".join(logs.output))
+
+    def test_overload_and_broken_responses_are_retried(self):
+        failures = [http_error(529), ConnectionError("reset"), IncompleteRead(b"partial"),
+                    io.BytesIO(b"not JSON")]
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+                result, sleeps, _, send = self.run_retry([failure, ok()], base_delay=0)
+                self.assertEqual(result, {"ok": True})
+                self.assertEqual((send.call_count, len(sleeps)), (2, 1))
 
     def test_network_errors_are_retried(self):
         result, sleeps, _, send = self.run_retry([URLError("down"), ok()])
