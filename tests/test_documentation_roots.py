@@ -69,6 +69,19 @@ class DocumentationRoots(unittest.TestCase):
 
 
 class MalformedUrls(unittest.TestCase):
+    def test_long_doc_value_is_ignored_without_aborting_extraction(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "proj"
+            (root / "app").mkdir(parents=True)
+            corpus = root / "tf" / "1.0"
+            corpus.mkdir(parents=True)
+            long_path = "docs/" + "x" * 300 + ".md"
+            (root / "app" / "config.yaml").write_text(
+                f"docs:\n  long_note: {long_path}\n", encoding="utf-8")
+            self.assertIsNone(app_context._local_doc_path(long_path, root, "docs"))
+            result = app_context.extract_app_context(corpus, None, ["word"], {})
+            self.assertIn("docs", result["configuration"])
+
     def test_malformed_urls_in_app_config_do_not_abort_extraction(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "proj"
