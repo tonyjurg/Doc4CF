@@ -3,9 +3,9 @@
 <link rel="icon" href="project-assets/doc4cf-logo.svg" type="image/svg+xml"><title>Install guide · Doc4CF</title><meta name="description" content="Install Doc4CF with pip, build your first corpus site and configure optional LLM descriptions.">
 <link rel="stylesheet" href="project-assets/project.css"></head><body><header><strong><img src="project-assets/doc4cf-logo.svg" alt="" width="54" height="54">Doc4CF</strong><nav aria-label="Project navigation"><a href="index.html#examples">Example outputs</a><a href="example-methods.html">Example methods</a><a href="query-guide.html">Why corpus documentation matters</a><a href="install-guide.html" aria-current="page">Install guide</a><a href="software-design.html">Software design</a></nav></header>
 <main><section id="guide" class="design-copy"><h1>Install guide</h1><p><a href="#runtime-options">Runtime options</a> · <a href="#provider-keys">Provider keys</a> · <a href="#from-python">Run from Python</a> · <a href="#editor-notes">Review dataset notes</a></p><h2 id="setup">Install Doc4CF with pip</h2>
-<p>Use Python 3.13 or newer in an activated virtual environment. To install Doc4CF from a package index that hosts it, run:</p>
+<p>Use Python 3.13 or newer in an activated virtual environment. To install a published release from PyPI, run:</p>
 <pre><code>python -m pip install doc4cf</code></pre>
-<p>For the current private distribution, install the supplied wheel:</p>
+<p>To install a wheel built from the public source repository instead, run:</p>
 <pre><code>python -m pip install ./doc4cf-0.1.0-py3-none-any.whl</code></pre>
 <h2>Build your first corpus site</h2>
 <p>Point Doc4CF at the directory containing <code>otype.tf</code> and <code>oslots.tf</code>. Give it a fresh output directory as the second argument.</p>
